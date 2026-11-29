@@ -10,6 +10,7 @@ pub enum HookError {
     RecipientNotAuthorized = 2,
     PoolNotRegistered = 3,
     InvalidFee = 4,
+    AlreadyRegistered = 5,
 }
 
 #[contracttype]
@@ -32,6 +33,17 @@ pub struct SwapInfo {
 /// on the pool's behalf.
 #[contractclient(name = "HookClient")]
 pub trait Hook {
+    /// Called once by the pool from its own `initialize`, so the invoker is
+    /// the pool and `pool.require_auth()` holds. A hook can't ask the pool
+    /// for its tokens later, that would be a re-entrant call, so this is
+    /// where it learns them. Returning an error blocks the pool's creation.
+    fn on_pool_init(
+        env: Env,
+        pool: Address,
+        token_a: Address,
+        token_b: Address,
+    ) -> Result<(), HookError>;
+
     /// Returns the fee in basis points to charge on this swap. Static hooks
     /// hand back `base_fee_bps` unchanged.
     fn before_swap(

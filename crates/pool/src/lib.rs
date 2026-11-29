@@ -80,6 +80,11 @@ impl Pool {
         if fee_bps > MAX_FEE_BPS {
             return Err(PoolError::InvalidFee);
         }
+        HookClient::new(&env, &hook).on_pool_init(
+            &env.current_contract_address(),
+            &token_a,
+            &token_b,
+        );
         storage::write_config(
             &env,
             &Config {

@@ -14,6 +14,23 @@ pub struct MockHook;
 
 #[contractimpl]
 impl MockHook {
+    pub fn on_pool_init(
+        env: Env,
+        pool: Address,
+        token_a: Address,
+        token_b: Address,
+    ) -> Result<(), HookError> {
+        pool.require_auth();
+        env.storage()
+            .instance()
+            .set(&symbol_short!("init"), &(pool, token_a, token_b));
+        Ok(())
+    }
+
+    pub fn init_args(env: Env) -> Option<(Address, Address, Address)> {
+        env.storage().instance().get(&symbol_short!("init"))
+    }
+
     pub fn set_fee(env: Env, fee_bps: u32) {
         env.storage()
             .instance()
@@ -187,6 +204,19 @@ fn initialize_stores_config() {
     assert_eq!(cfg.hook, c.hook.address);
     assert_eq!(cfg.fee_bps, 30);
     assert_eq!(c.pool.reserves(), (0, 0));
+}
+
+#[test]
+fn pool_registers_itself_with_the_hook_on_init() {
+    let c = setup();
+    assert_eq!(
+        c.hook.init_args(),
+        Some((
+            c.pool.address.clone(),
+            c.a.address.clone(),
+            c.b.address.clone()
+        ))
+    );
 }
 
 #[test]
