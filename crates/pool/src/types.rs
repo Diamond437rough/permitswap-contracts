@@ -13,9 +13,15 @@ pub struct Config {
 }
 
 #[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Amounts {
+    pub a: i128,
+    pub b: i128,
+}
+
+#[contracttype]
 pub enum DataKey {
     Config,
-    Reserves,
 }
 
 #[contracterror]

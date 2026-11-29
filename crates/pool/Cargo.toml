@@ -16,3 +16,4 @@ permitswap-hook-interface = { path = "../hook-interface" }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+permitswap-lp-token = { path = "../lp-token" }

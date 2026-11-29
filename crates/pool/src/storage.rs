@@ -25,16 +25,3 @@ pub fn read_config(env: &Env) -> Result<Config, PoolError> {
 pub fn write_config(env: &Env, config: &Config) {
     env.storage().instance().set(&DataKey::Config, config);
 }
-
-pub fn read_reserves(env: &Env) -> (i128, i128) {
-    env.storage()
-        .instance()
-        .get(&DataKey::Reserves)
-        .unwrap_or((0, 0))
-}
-
-pub fn write_reserves(env: &Env, reserve_a: i128, reserve_b: i128) {
-    env.storage()
-        .instance()
-        .set(&DataKey::Reserves, &(reserve_a, reserve_b));
-}
