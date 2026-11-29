@@ -1,0 +1,18 @@
+[package]
+name = "permitswap-lp-token"
+description = "SEP-41 LP share token whose transfers go through the pool hook"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+permitswap-hook-interface = { path = "../hook-interface" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

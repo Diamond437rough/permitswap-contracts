@@ -23,7 +23,7 @@ pub struct SwapInfo {
 }
 
 /// A hook is fixed on a pool when the pool is created and is called by the
-/// pool only. Soroban forbids re-entrancy, so a hook cannot call back into
+/// pool, or by the pool's LP token for share transfers. Soroban forbids re-entrancy, so a hook cannot call back into
 /// the pool. Everything it may need is passed in as arguments. A hook rejects
 /// an action by returning an error, which aborts the whole transaction.
 ///
@@ -66,7 +66,8 @@ pub trait Hook {
         recipient: Address,
     ) -> Result<(), HookError>;
 
-    /// Called by the pool on every LP share transfer.
+    /// Called by the pool's LP token on every share transfer, so the direct
+    /// invoker is the LP token, not the pool. Keep this one read-only.
     fn before_lp_transfer(
         env: Env,
         pool: Address,

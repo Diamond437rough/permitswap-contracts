@@ -1273,10 +1273,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "permitswap-lp-token"
+version = "0.1.0"
+dependencies = [
+ "permitswap-hook-interface",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "permitswap-pool"
 version = "0.1.0"
 dependencies = [
  "permitswap-hook-interface",
+ "permitswap-lp-token",
  "soroban-sdk",
 ]
 
