@@ -1273,6 +1273,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "permitswap-pool"
+version = "0.1.0"
+dependencies = [
+ "permitswap-hook-interface",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
