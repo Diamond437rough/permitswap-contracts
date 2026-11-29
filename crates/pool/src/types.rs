@@ -38,4 +38,5 @@ pub enum PoolError {
     UnknownToken = 8,
     ZeroOutput = 9,
     Overflow = 10,
+    LockedLiquidity = 11,
 }

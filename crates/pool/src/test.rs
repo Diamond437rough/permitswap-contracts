@@ -301,3 +301,91 @@ fn hook_can_refuse_the_share_recipient() {
     assert_eq!(c.a.balance(&alice), 10_000);
     assert_eq!(c.lp.total_supply(), 0);
 }
+
+#[test]
+fn remove_half_returns_proportional_amounts() {
+    let c = setup();
+    // sqrt(40_000 * 90_000) = 60_000 shares, 1_000 of them locked
+    let alice = c.seed(40_000, 90_000);
+    let out = c.pool.remove_liquidity(&alice, &alice, &30_000, &ZERO);
+    assert_eq!(
+        out,
+        Amounts {
+            a: 20_000,
+            b: 45_000
+        }
+    );
+    assert_eq!(c.a.balance(&alice), 20_000);
+    assert_eq!(c.b.balance(&alice), 45_000);
+    assert_eq!(c.pool.reserves(), (20_000, 45_000));
+}
+
+#[test]
+fn full_exit_leaves_the_locked_minimum_behind() {
+    let c = setup();
+    let alice = c.seed(10_000, 10_000);
+    let shares = c.lp.balance(&alice);
+    c.pool.remove_liquidity(&alice, &alice, &shares, &ZERO);
+    assert_eq!(c.lp.balance(&alice), 0);
+    assert_eq!(c.lp.total_supply(), 1_000);
+    assert_eq!(c.pool.reserves(), (1_000, 1_000));
+}
+
+#[test]
+fn removal_can_go_to_another_address() {
+    let c = setup();
+    let alice = c.seed(10_000, 10_000);
+    let carol = Address::generate(&c.env);
+    c.pool.remove_liquidity(&alice, &carol, &900, &ZERO);
+    assert_eq!(c.a.balance(&carol), 900);
+    assert_eq!(c.b.balance(&carol), 900);
+}
+
+#[test]
+fn removal_slippage_and_bad_amounts() {
+    let c = setup();
+    let alice = c.seed(10_000, 10_000);
+    let high = Amounts { a: 901, b: 0 };
+    assert_eq!(
+        c.pool.try_remove_liquidity(&alice, &alice, &900, &high),
+        Err(Ok(PoolError::SlippageExceeded))
+    );
+    assert_eq!(
+        c.pool.try_remove_liquidity(&alice, &alice, &0, &ZERO),
+        Err(Ok(PoolError::InvalidAmount))
+    );
+    assert_eq!(
+        c.pool.try_remove_liquidity(&alice, &alice, &10_001, &ZERO),
+        Err(Ok(PoolError::InsufficientLiquidity))
+    );
+}
+
+#[test]
+fn cannot_redeem_more_than_you_hold() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let bob = Address::generate(&c.env);
+    assert!(c
+        .pool
+        .try_remove_liquidity(&bob, &bob, &100, &ZERO)
+        .is_err());
+    // the locked minimum belongs to the pool address and has no way out
+    let pool_addr = c.pool.address.clone();
+    assert_eq!(
+        c.pool.try_remove_liquidity(&pool_addr, &bob, &100, &ZERO),
+        Err(Ok(PoolError::LockedLiquidity))
+    );
+}
+
+#[test]
+fn hook_can_refuse_the_payout_address() {
+    let c = setup();
+    let alice = c.seed(10_000, 10_000);
+    let outsider = Address::generate(&c.env);
+    c.hook.block(&outsider);
+    assert!(c
+        .pool
+        .try_remove_liquidity(&alice, &outsider, &900, &ZERO)
+        .is_err());
+    assert_eq!(c.lp.balance(&alice), 9_000);
+}

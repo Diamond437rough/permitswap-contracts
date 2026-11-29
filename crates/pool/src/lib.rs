@@ -25,6 +25,16 @@ pub struct LiquidityAdded {
     shares: i128,
 }
 
+#[contractevent]
+pub struct LiquidityRemoved {
+    #[topic]
+    owner: Address,
+    recipient: Address,
+    amount_a: i128,
+    amount_b: i128,
+    shares: i128,
+}
+
 // reserves are the pool's real token balances. an issuer clawback shrinks them
 // and the pool prices off what is actually there, nothing stale to reconcile
 fn balances(env: &Env, config: &Config) -> (i128, i128) {
@@ -137,6 +147,55 @@ impl Pool {
         }
         .publish(&env);
         Ok(shares)
+    }
+
+    /// Burns `shares` from `owner` and sends the matching slice of both
+    /// reserves to `recipient`. The shares locked at the first deposit are
+    /// never redeemable.
+    pub fn remove_liquidity(
+        env: Env,
+        owner: Address,
+        recipient: Address,
+        shares: i128,
+        min: Amounts,
+    ) -> Result<Amounts, PoolError> {
+        owner.require_auth();
+        let config = storage::read_config(&env)?;
+        storage::bump(&env);
+        let pool = env.current_contract_address();
+        if owner == pool {
+            return Err(PoolError::LockedLiquidity);
+        }
+
+        HookClient::new(&env, &config.hook).before_remove_liquidity(&pool, &owner, &recipient);
+
+        let lp = LpClient::new(&env, &config.lp_token);
+        let (reserve_a, reserve_b) = balances(&env, &config);
+        let (amount_a, amount_b) =
+            math::amounts_for_shares(&env, shares, reserve_a, reserve_b, lp.total_supply())?;
+        if amount_a < min.a || amount_b < min.b {
+            return Err(PoolError::SlippageExceeded);
+        }
+        if amount_a == 0 && amount_b == 0 {
+            return Err(PoolError::ZeroOutput);
+        }
+
+        lp.pool_burn(&owner, &shares);
+        TokenClient::new(&env, &config.token_a).transfer(&pool, &recipient, &amount_a);
+        TokenClient::new(&env, &config.token_b).transfer(&pool, &recipient, &amount_b);
+
+        LiquidityRemoved {
+            owner,
+            recipient,
+            amount_a,
+            amount_b,
+            shares,
+        }
+        .publish(&env);
+        Ok(Amounts {
+            a: amount_a,
+            b: amount_b,
+        })
     }
 }
 
