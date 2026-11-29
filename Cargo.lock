@@ -1290,6 +1290,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "permitswap-sac-auth-hook"
+version = "0.1.0"
+dependencies = [
+ "permitswap-hook-interface",
+ "permitswap-lp-token",
+ "permitswap-pool",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

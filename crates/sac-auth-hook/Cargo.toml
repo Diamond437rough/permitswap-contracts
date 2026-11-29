@@ -1,0 +1,20 @@
+[package]
+name = "permitswap-sac-auth-hook"
+description = "Hook that only lets addresses the asset issuer authorized trade or hold LP shares"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+permitswap-hook-interface = { path = "../hook-interface" }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+permitswap-pool = { path = "../pool" }
+permitswap-lp-token = { path = "../lp-token" }
