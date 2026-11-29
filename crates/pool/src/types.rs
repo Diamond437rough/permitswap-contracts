@@ -31,4 +31,5 @@ pub enum PoolError {
     SlippageExceeded = 7,
     UnknownToken = 8,
     ZeroOutput = 9,
+    Overflow = 10,
 }
