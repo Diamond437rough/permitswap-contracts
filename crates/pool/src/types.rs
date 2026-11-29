@@ -39,4 +39,5 @@ pub enum PoolError {
     ZeroOutput = 9,
     Overflow = 10,
     LockedLiquidity = 11,
+    InvariantViolated = 12,
 }

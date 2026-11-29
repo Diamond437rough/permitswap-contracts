@@ -8,7 +8,7 @@ mod types;
 #[cfg(test)]
 mod test;
 
-use permitswap_hook_interface::HookClient;
+use permitswap_hook_interface::{HookClient, SwapInfo};
 use soroban_sdk::{contract, contractevent, contractimpl, token::TokenClient, Address, Env};
 
 use lp::LpClient;
@@ -23,6 +23,17 @@ pub struct LiquidityAdded {
     amount_a: i128,
     amount_b: i128,
     shares: i128,
+}
+
+#[contractevent]
+pub struct Swapped {
+    #[topic]
+    sender: Address,
+    recipient: Address,
+    token_in: Address,
+    amount_in: i128,
+    amount_out: i128,
+    fee_bps: u32,
 }
 
 #[contractevent]
@@ -196,6 +207,78 @@ impl Pool {
             a: amount_a,
             b: amount_b,
         })
+    }
+
+    /// Exact input swap. The hook sees the sender and the recipient before
+    /// anything moves, and may change the fee for this swap.
+    pub fn swap(
+        env: Env,
+        sender: Address,
+        recipient: Address,
+        token_in: Address,
+        amount_in: i128,
+        min_out: i128,
+    ) -> Result<i128, PoolError> {
+        sender.require_auth();
+        let config = storage::read_config(&env)?;
+        storage::bump(&env);
+        let pool = env.current_contract_address();
+
+        let a_to_b = if token_in == config.token_a {
+            true
+        } else if token_in == config.token_b {
+            false
+        } else {
+            return Err(PoolError::UnknownToken);
+        };
+        let token_out = if a_to_b {
+            config.token_b.clone()
+        } else {
+            config.token_a.clone()
+        };
+        let info = SwapInfo {
+            sender: sender.clone(),
+            recipient: recipient.clone(),
+            token_in: token_in.clone(),
+            token_out: token_out.clone(),
+            amount_in,
+        };
+
+        let hook = HookClient::new(&env, &config.hook);
+        let fee_bps = hook.before_swap(&pool, &info, &config.fee_bps);
+        if fee_bps > MAX_FEE_BPS {
+            return Err(PoolError::InvalidFee);
+        }
+
+        let before = balances(&env, &config);
+        let (reserve_in, reserve_out) = if a_to_b { before } else { (before.1, before.0) };
+        let amount_out = math::get_amount_out(&env, amount_in, reserve_in, reserve_out, fee_bps)?;
+        if amount_out == 0 {
+            return Err(PoolError::ZeroOutput);
+        }
+        if amount_out < min_out {
+            return Err(PoolError::SlippageExceeded);
+        }
+
+        TokenClient::new(&env, &token_in).transfer(&sender, &pool, &amount_in);
+        TokenClient::new(&env, &token_out).transfer(&pool, &recipient, &amount_out);
+
+        let after = balances(&env, &config);
+        if !math::k_holds(&env, before, after)? {
+            return Err(PoolError::InvariantViolated);
+        }
+        hook.after_swap(&pool, &info, &amount_out, &after.0, &after.1);
+
+        Swapped {
+            sender,
+            recipient,
+            token_in,
+            amount_in,
+            amount_out,
+            fee_bps,
+        }
+        .publish(&env);
+        Ok(amount_out)
     }
 }
 

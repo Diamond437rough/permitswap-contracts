@@ -14,6 +14,19 @@ pub struct MockHook;
 
 #[contractimpl]
 impl MockHook {
+    pub fn set_fee(env: Env, fee_bps: u32) {
+        env.storage()
+            .instance()
+            .set(&symbol_short!("fee"), &fee_bps);
+    }
+
+    pub fn last_swap(env: Env) -> (i128, i128, i128) {
+        env.storage()
+            .instance()
+            .get(&symbol_short!("last"))
+            .unwrap_or((0, 0, 0))
+    }
+
     pub fn block(env: Env, who: Address) {
         env.storage()
             .instance()
@@ -37,17 +50,21 @@ impl MockHook {
         if Self::denied(&env, &swap.recipient) {
             return Err(HookError::RecipientNotAuthorized);
         }
-        Ok(base_fee_bps)
+        let fee: Option<u32> = env.storage().instance().get(&symbol_short!("fee"));
+        Ok(fee.unwrap_or(base_fee_bps))
     }
 
     pub fn after_swap(
-        _env: Env,
+        env: Env,
         _pool: Address,
         _swap: SwapInfo,
-        _amount_out: i128,
-        _reserve_a: i128,
-        _reserve_b: i128,
+        amount_out: i128,
+        reserve_a: i128,
+        reserve_b: i128,
     ) -> Result<(), HookError> {
+        env.storage()
+            .instance()
+            .set(&symbol_short!("last"), &(amount_out, reserve_a, reserve_b));
         Ok(())
     }
 
@@ -388,4 +405,132 @@ fn hook_can_refuse_the_payout_address() {
         .try_remove_liquidity(&alice, &outsider, &900, &ZERO)
         .is_err());
     assert_eq!(c.lp.balance(&alice), 9_000);
+}
+
+#[test]
+fn swap_a_for_b_pays_out_and_keeps_the_fee_in_the_pool() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let trader = c.funded(1_000, 0);
+    let out = c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0);
+    assert_eq!(out, 906);
+    assert_eq!(c.a.balance(&trader), 0);
+    assert_eq!(c.b.balance(&trader), 906);
+    assert_eq!(c.pool.reserves(), (11_000, 9_094));
+}
+
+#[test]
+fn swap_b_for_a_and_pay_a_different_recipient() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let trader = c.funded(0, 1_000);
+    let friend = Address::generate(&c.env);
+    let out = c.pool.swap(&trader, &friend, &c.b.address, &1_000, &0);
+    assert_eq!(out, 906);
+    assert_eq!(c.a.balance(&friend), 906);
+    assert_eq!(c.b.balance(&trader), 0);
+}
+
+#[test]
+fn swap_respects_min_out() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let trader = c.funded(1_000, 0);
+    let res = c
+        .pool
+        .try_swap(&trader, &trader, &c.a.address, &1_000, &907);
+    assert_eq!(res, Err(Ok(PoolError::SlippageExceeded)));
+    assert_eq!(c.a.balance(&trader), 1_000);
+}
+
+#[test]
+fn swap_rejects_foreign_token_and_bad_amounts() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let trader = c.funded(1_000, 1_000);
+    let other = Address::generate(&c.env);
+    assert_eq!(
+        c.pool.try_swap(&trader, &trader, &other, &100, &0),
+        Err(Ok(PoolError::UnknownToken))
+    );
+    assert_eq!(
+        c.pool.try_swap(&trader, &trader, &c.a.address, &0, &0),
+        Err(Ok(PoolError::InvalidAmount))
+    );
+    assert_eq!(
+        c.pool.try_swap(&trader, &trader, &c.a.address, &-5, &0),
+        Err(Ok(PoolError::InvalidAmount))
+    );
+}
+
+#[test]
+fn swap_on_an_empty_pool_fails() {
+    let c = setup();
+    let trader = c.funded(1_000, 0);
+    let res = c.pool.try_swap(&trader, &trader, &c.a.address, &100, &0);
+    assert_eq!(res, Err(Ok(PoolError::InsufficientLiquidity)));
+}
+
+#[test]
+fn hook_checks_both_the_sender_and_the_recipient() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let trader = c.funded(1_000, 0);
+    let outsider = Address::generate(&c.env);
+
+    c.hook.block(&outsider);
+    assert!(c
+        .pool
+        .try_swap(&trader, &outsider, &c.a.address, &100, &0)
+        .is_err());
+
+    let blocked_sender = c.funded(100, 0);
+    c.hook.block(&blocked_sender);
+    assert!(c
+        .pool
+        .try_swap(&blocked_sender, &blocked_sender, &c.a.address, &100, &0)
+        .is_err());
+    assert_eq!(c.a.balance(&blocked_sender), 100);
+    assert_eq!(c.pool.reserves(), (10_000, 10_000));
+}
+
+#[test]
+fn hook_can_override_the_fee() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let trader = c.funded(2_000, 0);
+    c.hook.set_fee(&0);
+    // no fee: 1000 * 10000 / 11000 = 909
+    assert_eq!(c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0), 909);
+    c.hook.set_fee(&1_001);
+    let res = c.pool.try_swap(&trader, &trader, &c.a.address, &1_000, &0);
+    assert_eq!(res, Err(Ok(PoolError::InvalidFee)));
+}
+
+#[test]
+fn hook_is_told_the_outcome_after_the_swap() {
+    let c = setup();
+    c.seed(10_000, 10_000);
+    let trader = c.funded(1_000, 0);
+    c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0);
+    assert_eq!(c.hook.last_swap(), (906, 11_000, 9_094));
+}
+
+#[test]
+fn repeated_swaps_never_shrink_the_product() {
+    let c = setup();
+    c.seed(50_000, 80_000);
+    let trader = c.funded(1_000_000, 1_000_000);
+    let mut k = 50_000i128 * 80_000;
+    for i in 0..20 {
+        let token = if i % 2 == 0 {
+            &c.a.address
+        } else {
+            &c.b.address
+        };
+        c.pool.swap(&trader, &trader, token, &(1_000 + i * 137), &0);
+        let (ra, rb) = c.pool.reserves();
+        assert!(ra * rb >= k);
+        k = ra * rb;
+    }
 }

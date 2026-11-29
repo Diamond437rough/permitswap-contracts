@@ -75,6 +75,13 @@ pub fn get_amount_out(
     narrow(div(&numerator, &denominator)?)
 }
 
+/// True when the product of the reserves did not shrink.
+pub fn k_holds(env: &Env, old: (i128, i128), new: (i128, i128)) -> Result<bool, PoolError> {
+    let before = mul(&wide(env, old.0)?, &wide(env, old.1)?)?;
+    let after = mul(&wide(env, new.0)?, &wide(env, new.1)?)?;
+    Ok(after >= before)
+}
+
 pub fn initial_shares(env: &Env, amount_a: i128, amount_b: i128) -> Result<i128, PoolError> {
     if amount_a <= 0 || amount_b <= 0 {
         return Err(PoolError::InvalidAmount);
@@ -189,6 +196,13 @@ mod tests {
             get_amount_out(&env, max, max, max, 30),
             Err(PoolError::Overflow)
         );
+    }
+
+    #[test]
+    fn k_check_catches_a_shrinking_product() {
+        let env = Env::default();
+        assert_eq!(k_holds(&env, (1_000, 1_000), (1_100, 910)), Ok(true));
+        assert_eq!(k_holds(&env, (1_000, 1_000), (1_100, 900)), Ok(false));
     }
 
     #[test]
