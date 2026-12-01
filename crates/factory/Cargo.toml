@@ -1,0 +1,21 @@
+[package]
+name = "permitswap-factory"
+description = "Deploys pools with their LP token and registers them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+permitswap-sac-auth-hook = { path = "../sac-auth-hook" }
+permitswap-lp-token = { path = "../lp-token" }
+permitswap-pool = { path = "../pool" }
+permitswap-hook-interface = { path = "../hook-interface" }
