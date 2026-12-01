@@ -74,6 +74,14 @@ impl SacAuthHook {
         Ok(())
     }
 
+    /// Under AUTH_REQUIRED the pool address has to be authorized by each
+    /// issuer before it can hold their asset. Frontends use this to tell a
+    /// new pool that is waiting for the issuer from one that is live.
+    pub fn pool_cleared(env: Env, pool: Address) -> Result<bool, HookError> {
+        let tokens = tokens_of(&env, &pool)?;
+        Ok(on_both(&env, &tokens, &pool))
+    }
+
     /// The trader must be cleared for what they pay with, the recipient for
     /// what they receive.
     pub fn before_swap(

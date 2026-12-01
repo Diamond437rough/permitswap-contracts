@@ -23,14 +23,19 @@ pub struct World {
 }
 
 pub fn world() -> World {
-    build(false)
+    build(false, false)
 }
 
 pub fn world_with_clawback() -> World {
-    build(true)
+    build(true, false)
 }
 
-fn build(clawback: bool) -> World {
+// the setup a real regulated issuer runs: nobody holds the asset until the issuer says so
+pub fn world_regulated() -> World {
+    build(true, true)
+}
+
+fn build(clawback: bool, required: bool) -> World {
     let env = Env::default();
     env.mock_all_auths();
     let rwa_issuer = Address::generate(&env);
@@ -40,6 +45,9 @@ fn build(clawback: bool) -> World {
     // the issuer must be able to revoke, otherwise there is no list to read
     rwa.issuer().set_flag(IssuerFlags::RevocableFlag);
     usd.issuer().set_flag(IssuerFlags::RevocableFlag);
+    if required {
+        rwa.issuer().set_flag(IssuerFlags::RequiredFlag);
+    }
     if clawback {
         rwa.issuer().set_flag(IssuerFlags::ClawbackEnabledFlag);
     }
@@ -74,6 +82,15 @@ fn build(clawback: bool) -> World {
 impl World {
     pub fn wallet(&self, rwa: i128, usd: i128) -> Address {
         let who = Address::generate(&self.env);
+        self.rwa_admin.mint(&who, &rwa);
+        self.usd_admin.mint(&who, &usd);
+        who
+    }
+
+    // onboarding as the issuer would do it, authorize first and only then fund
+    pub fn onboard(&self, rwa: i128, usd: i128) -> Address {
+        let who = Address::generate(&self.env);
+        self.rwa_admin.set_authorized(&who, &true);
         self.rwa_admin.mint(&who, &rwa);
         self.usd_admin.mint(&who, &usd);
         who
