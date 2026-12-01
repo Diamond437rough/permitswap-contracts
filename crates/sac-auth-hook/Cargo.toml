@@ -18,3 +18,4 @@ permitswap-hook-interface = { path = "../hook-interface" }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 permitswap-pool = { path = "../pool" }
 permitswap-lp-token = { path = "../lp-token" }
+proptest = "1"
