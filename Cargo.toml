@@ -10,6 +10,7 @@ repository = "https://github.com/permitswap/permitswap-contracts"
 
 [workspace.dependencies]
 soroban-sdk = "30.0.0"
+permitswap-common = { path = "crates/common" }
 
 [profile.release]
 opt-level = "z"

@@ -1,10 +1,8 @@
+use permitswap_common::{INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO, LP_BUMP_THRESHOLD, LP_BUMP_TO};
 use soroban_sdk::{contracterror, contracttype, Address, Env, String};
 
-const DAY: u32 = 17_280;
-const INSTANCE_BUMP_THRESHOLD: u32 = 30 * DAY;
-const INSTANCE_BUMP_TO: u32 = 60 * DAY;
-const BALANCE_BUMP_THRESHOLD: u32 = 60 * DAY;
-const BALANCE_BUMP_TO: u32 = 120 * DAY;
+const BALANCE_BUMP_THRESHOLD: u32 = LP_BUMP_THRESHOLD;
+const BALANCE_BUMP_TO: u32 = LP_BUMP_TO;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]

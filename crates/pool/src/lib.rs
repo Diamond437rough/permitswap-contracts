@@ -61,8 +61,14 @@ pub struct Pool;
 
 #[contractimpl]
 impl Pool {
-    /// The factory deploys and initializes in one transaction, so nobody can
-    /// get in between and set their own hook.
+    /// Wire up a freshly deployed pool. The factory calls this in the same
+    /// transaction as the deployment, so the hook address is locked in before
+    /// anyone else can touch the contract.
+    ///
+    /// Auth: the pool calls `on_pool_init` on the hook, which typically requires
+    /// pool auth (the pool authorises itself via the deployment transaction).
+    ///
+    /// Errors: `AlreadyInitialized`, `SameToken`, `InvalidFee`.
     pub fn initialize(
         env: Env,
         token_a: Address,
@@ -99,20 +105,37 @@ impl Pool {
         Ok(())
     }
 
+    /// Returns the pool's static configuration: both token addresses, the LP
+    /// token address, the hook address and the base fee in basis points.
+    ///
+    /// Auth: none required.
+    /// Errors: `NotInitialized`.
     pub fn config(env: Env) -> Result<Config, PoolError> {
         storage::bump(&env);
         storage::read_config(&env)
     }
 
+    /// Returns the pool's live token balances as `(reserve_a, reserve_b)`.
+    /// These are the actual on-chain balances the pool prices off; a clawback
+    /// by the issuer shrinks them and the price adjusts immediately.
+    ///
+    /// Auth: none required.
+    /// Errors: `NotInitialized`.
     pub fn reserves(env: Env) -> Result<(i128, i128), PoolError> {
         let config = storage::read_config(&env)?;
         storage::bump(&env);
         Ok(balances(&env, &config))
     }
 
-    /// Deposits at the pool ratio. If the offered amounts don't match the
-    /// ratio only the matching part is taken. `min` guards against the price
-    /// moving between signing and landing.
+    /// Deposit tokens into the pool and receive LP shares in return.
+    /// Deposits at the current ratio; if `desired` amounts are off-ratio only
+    /// the matching portion is taken. `min` guards against the price moving
+    /// between signing and landing on-chain.
+    ///
+    /// Auth: `provider.require_auth()`.
+    /// Returns: shares minted to `lp_recipient`.
+    /// Errors: `NotInitialized`, `InvalidAmount`, `InsufficientLiquidity`,
+    ///         `SlippageExceeded`, `ZeroOutput`.
     pub fn add_liquidity(
         env: Env,
         provider: Address,
@@ -165,9 +188,14 @@ impl Pool {
         Ok(shares)
     }
 
-    /// Burns `shares` from `owner` and sends the matching slice of both
-    /// reserves to `recipient`. The shares locked at the first deposit are
-    /// never redeemable.
+    /// Burn `shares` and receive a proportional slice of both reserves.
+    /// The 1 000 shares locked at the first deposit are permanently locked
+    /// and cannot be redeemed here.
+    ///
+    /// Auth: `owner.require_auth()`.
+    /// Returns: `Amounts` paid out to `recipient`.
+    /// Errors: `NotInitialized`, `LockedLiquidity`, `InvalidAmount`,
+    ///         `InsufficientLiquidity`, `SlippageExceeded`, `ZeroOutput`.
     pub fn remove_liquidity(
         env: Env,
         owner: Address,
