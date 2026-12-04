@@ -75,6 +75,41 @@ pub fn get_amount_out(
     narrow(div(&numerator, &denominator)?)
 }
 
+/// Input required for an exact output swap, fee taken from the input side.
+/// Returns the minimum amount_in that produces at least amount_out.
+pub fn get_amount_in(
+    env: &Env,
+    amount_out: i128,
+    reserve_in: i128,
+    reserve_out: i128,
+    fee_bps: u32,
+) -> Result<i128, PoolError> {
+    if amount_out <= 0 {
+        return Err(PoolError::InvalidAmount);
+    }
+    if amount_out >= reserve_out {
+        return Err(PoolError::ExactOutTooLarge);
+    }
+    if reserve_in <= 0 || reserve_out <= 0 {
+        return Err(PoolError::InsufficientLiquidity);
+    }
+    let numerator = mul(
+        &wide(env, reserve_in)?,
+        &mul(&wide(env, BPS)?, &wide(env, amount_out)?)?,
+    )?;
+    let denom = mul(
+        &wide(env, reserve_out - amount_out)?,
+        &wide(env, BPS - fee_bps as i128)?,
+    )?;
+    let floored = narrow(div(&numerator, &denom)?)?;
+    let out_check = get_amount_out(env, floored, reserve_in, reserve_out, fee_bps)?;
+    if out_check >= amount_out {
+        Ok(floored)
+    } else {
+        Ok(floored + 1)
+    }
+}
+
 /// True when the product of the reserves did not shrink.
 pub fn k_holds(env: &Env, old: (i128, i128), new: (i128, i128)) -> Result<bool, PoolError> {
     let before = mul(&wide(env, old.0)?, &wide(env, old.1)?)?;
@@ -239,6 +274,27 @@ mod tests {
             assert!(r * r <= n);
             assert!(r == u64::MAX as u128 || (r + 1) * (r + 1) > n);
         }
+    }
+
+    #[test]
+    fn amount_in_inverts_amount_out() {
+        let env = Env::default();
+        let amt_in = get_amount_in(&env, 90, 1_000, 1_000, 30).unwrap();
+        let check = get_amount_out(&env, amt_in, 1_000, 1_000, 30).unwrap();
+        assert!(check >= 90);
+    }
+
+    #[test]
+    fn amount_in_rejects_out_gte_reserve() {
+        let env = Env::default();
+        assert_eq!(
+            get_amount_in(&env, 1_000, 1_000, 1_000, 30),
+            Err(PoolError::ExactOutTooLarge)
+        );
+        assert_eq!(
+            get_amount_in(&env, 1_001, 1_000, 1_000, 30),
+            Err(PoolError::ExactOutTooLarge)
+        );
     }
 
     #[test]

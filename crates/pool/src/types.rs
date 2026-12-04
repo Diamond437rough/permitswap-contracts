@@ -52,4 +52,6 @@ pub enum PoolError {
     LockedLiquidity = 11,
     /// The swap would leave the pool with a lower k than before.
     InvariantViolated = 12,
+    DeadlineExceeded = 13,
+    ExactOutTooLarge = 14,
 }
