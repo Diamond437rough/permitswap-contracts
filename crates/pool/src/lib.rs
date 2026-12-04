@@ -110,6 +110,74 @@ impl Pool {
         Ok(balances(&env, &config))
     }
 
+    /// Read-only quote for an exact-input swap. No state changes, no auth required.
+    /// Returns the amount of output token the caller would receive.
+    /// Errors: `NotInitialized`, `UnknownToken`, `InvalidAmount`, `InsufficientLiquidity`, `ZeroOutput`.
+    pub fn quote_swap(
+        env: Env,
+        token_in: Address,
+        amount_in: i128,
+    ) -> Result<i128, PoolError> {
+        let config = storage::read_config(&env)?;
+        storage::bump(&env);
+        let a_to_b = if token_in == config.token_a {
+            true
+        } else if token_in == config.token_b {
+            false
+        } else {
+            return Err(PoolError::UnknownToken);
+        };
+        let (ra, rb) = balances(&env, &config);
+        let (reserve_in, reserve_out) = if a_to_b { (ra, rb) } else { (rb, ra) };
+        math::get_amount_out(&env, amount_in, reserve_in, reserve_out, config.fee_bps)
+    }
+
+    /// Read-only quote for a deposit. Returns the actual amounts that would be taken
+    /// and the shares that would be minted, given the pool as it is now.
+    /// Errors: `NotInitialized`, `InvalidAmount`, `InsufficientLiquidity`.
+    pub fn quote_add_liquidity(
+        env: Env,
+        desired: Amounts,
+    ) -> Result<(Amounts, i128), PoolError> {
+        let config = storage::read_config(&env)?;
+        storage::bump(&env);
+        let lp = LpClient::new(&env, &config.lp_token);
+        let supply = lp.total_supply();
+        let (reserve_a, reserve_b) = balances(&env, &config);
+        if supply == 0 {
+            let shares = math::initial_shares(&env, desired.a, desired.b)?;
+            return Ok((desired, shares));
+        }
+        let (amount_a, amount_b) = optimal_amounts(&env, desired, reserve_a, reserve_b)?;
+        let shares = math::shares_for_deposit(
+            &env,
+            amount_a,
+            amount_b,
+            reserve_a,
+            reserve_b,
+            supply,
+        )?;
+        Ok((Amounts { a: amount_a, b: amount_b }, shares))
+    }
+
+    /// Read-only quote for a withdrawal. Returns what the caller would receive
+    /// for burning `shares` at the current reserves.
+    /// Errors: `NotInitialized`, `InvalidAmount`, `InsufficientLiquidity`.
+    pub fn quote_remove_liquidity(env: Env, shares: i128) -> Result<Amounts, PoolError> {
+        let config = storage::read_config(&env)?;
+        storage::bump(&env);
+        let lp = LpClient::new(&env, &config.lp_token);
+        let (reserve_a, reserve_b) = balances(&env, &config);
+        let (a, b) = math::amounts_for_shares(
+            &env,
+            shares,
+            reserve_a,
+            reserve_b,
+            lp.total_supply(),
+        )?;
+        Ok(Amounts { a, b })
+    }
+
     /// Deposits at the pool ratio. If the offered amounts don't match the
     /// ratio only the matching part is taken. `min` guards against the price
     /// moving between signing and landing.
@@ -216,6 +284,9 @@ impl Pool {
 
     /// Exact input swap. The hook sees the sender and the recipient before
     /// anything moves, and may change the fee for this swap.
+    /// Pass `deadline = 0` to skip the deadline check.
+    /// Errors: `NotInitialized`, `DeadlineExceeded`, `UnknownToken`, `InvalidFee`,
+    /// `ZeroOutput`, `SlippageExceeded`, `InvariantViolated`.
     pub fn swap(
         env: Env,
         sender: Address,
@@ -223,7 +294,11 @@ impl Pool {
         token_in: Address,
         amount_in: i128,
         min_out: i128,
+        deadline: u64,
     ) -> Result<i128, PoolError> {
+        if deadline > 0 && env.ledger().timestamp() > deadline {
+            return Err(PoolError::DeadlineExceeded);
+        }
         sender.require_auth();
         let config = storage::read_config(&env)?;
         storage::bump(&env);
@@ -284,6 +359,97 @@ impl Pool {
         }
         .publish(&env);
         Ok(amount_out)
+    }
+
+    /// Exact-output swap: the caller specifies how much `token_out` they want.
+    /// `max_in` is the most `token_in` they are willing to pay.
+    /// Pass `deadline = 0` to skip the deadline check.
+    /// Errors: `NotInitialized`, `DeadlineExceeded`, `UnknownToken`, `InvalidFee`,
+    /// `ExactOutTooLarge`, `ZeroOutput`, `SlippageExceeded`, `InvariantViolated`.
+    pub fn swap_exact_out(
+        env: Env,
+        sender: Address,
+        recipient: Address,
+        token_out: Address,
+        amount_out: i128,
+        max_in: i128,
+        deadline: u64,
+    ) -> Result<i128, PoolError> {
+        if deadline > 0 && env.ledger().timestamp() > deadline {
+            return Err(PoolError::DeadlineExceeded);
+        }
+        sender.require_auth();
+        let config = storage::read_config(&env)?;
+        storage::bump(&env);
+        let pool = env.current_contract_address();
+
+        let b_to_a = if token_out == config.token_a {
+            true
+        } else if token_out == config.token_b {
+            false
+        } else {
+            return Err(PoolError::UnknownToken);
+        };
+        let token_in = if b_to_a {
+            config.token_b.clone()
+        } else {
+            config.token_a.clone()
+        };
+
+        let info = SwapInfo {
+            sender: sender.clone(),
+            recipient: recipient.clone(),
+            token_in: token_in.clone(),
+            token_out: token_out.clone(),
+            amount_in: 0,
+        };
+        let hook = HookClient::new(&env, &config.hook);
+        let fee_bps = hook.before_swap(&pool, &info, &config.fee_bps);
+        if fee_bps > MAX_FEE_BPS {
+            return Err(PoolError::InvalidFee);
+        }
+
+        let before = balances(&env, &config);
+        let (reserve_in, reserve_out) = if b_to_a {
+            (before.1, before.0)
+        } else {
+            before
+        };
+        let amount_in =
+            math::get_amount_in(&env, amount_out, reserve_in, reserve_out, fee_bps)?;
+        if amount_in == 0 {
+            return Err(PoolError::ZeroOutput);
+        }
+        if amount_in > max_in {
+            return Err(PoolError::SlippageExceeded);
+        }
+
+        TokenClient::new(&env, &token_in).transfer(&sender, &pool, &amount_in);
+        TokenClient::new(&env, &token_out).transfer(&pool, &recipient, &amount_out);
+
+        let after = balances(&env, &config);
+        if !math::k_holds(&env, before, after)? {
+            return Err(PoolError::InvariantViolated);
+        }
+        let final_info = SwapInfo {
+            sender: sender.clone(),
+            recipient: recipient.clone(),
+            token_in: token_in.clone(),
+            token_out: token_out.clone(),
+            amount_in,
+        };
+        hook.after_swap(&pool, &final_info, &amount_out, &after.0, &after.1);
+
+        Swapped {
+            sender,
+            recipient,
+            token_in,
+            amount_in,
+            amount_out,
+            fee_bps,
+        }
+        .publish(&env);
+        Ok(amount_in)
     }
 }
 

@@ -131,7 +131,7 @@ impl Sim {
                 };
                 let res = w
                     .pool
-                    .try_swap(&a[*who], &a[*who], token, &(*amount).min(held), &0);
+                    .try_swap(&a[*who], &a[*who], token, &(*amount).min(held), &0, &0u64);
                 if res.is_ok() {
                     // trading fees can only grow what a share is worth
                     assert!(self.share_price_ok(before));
@@ -227,8 +227,8 @@ proptest! {
         let w = &sim.w;
         let who = &sim.actors[1];
         let start = w.rwa.balance(who);
-        let out = w.pool.swap(who, who, &w.rwa.address, &amount, &0);
-        w.pool.swap(who, who, &w.usd.address, &out, &0);
+        let out = w.pool.swap(who, who, &w.rwa.address, &amount, &0, &0u64);
+        w.pool.swap(who, who, &w.usd.address, &out, &0, &0u64);
         prop_assert!(w.rwa.balance(who) <= start);
     }
 

@@ -189,7 +189,7 @@ fn a_factory_pool_trades_and_gates_like_a_hand_built_one() {
 
     let bob = Address::generate(&w.env);
     rwa_admin.mint(&bob, &1_000);
-    assert_eq!(pool.swap(&bob, &bob, &w.rwa, &1_000, &0), 906);
+    assert_eq!(pool.swap(&bob, &bob, &w.rwa, &1_000, &0, &0u64), 906);
     assert_eq!(rwa.balance(&bob), 0);
 
     let mallory = Address::generate(&w.env);

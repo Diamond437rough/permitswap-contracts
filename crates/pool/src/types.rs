@@ -40,4 +40,6 @@ pub enum PoolError {
     Overflow = 10,
     LockedLiquidity = 11,
     InvariantViolated = 12,
+    DeadlineExceeded = 13,
+    ExactOutTooLarge = 14,
 }

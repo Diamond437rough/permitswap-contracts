@@ -16,7 +16,7 @@ fn clawback_from_the_pool_shrinks_reserves_and_pricing_follows() {
     // 1000 usd in against 8000 rwa out-reserve:
     // 9_970_000 * 8_000 / (100_000_000 + 9_970_000) = 725
     let bob = w.wallet(0, 1_000);
-    let out = w.pool.swap(&bob, &bob, &w.usd.address, &1_000, &0);
+    let out = w.pool.swap(&bob, &bob, &w.usd.address, &1_000, &0, &0u64);
     assert_eq!(out, 725);
     assert_eq!(w.pool.reserves(), (7_275, 11_000));
 }
@@ -37,7 +37,7 @@ fn the_product_never_shrinks_across_swaps_after_a_clawback() {
         } else {
             &w.usd.address
         };
-        w.pool.swap(&trader, &trader, token, &(900 + i * 211), &0);
+        w.pool.swap(&trader, &trader, token, &(900 + i * 211), &0, &0u64);
         let (ra, rb) = w.pool.reserves();
         assert!(ra * rb >= k);
         k = ra * rb;
@@ -68,11 +68,11 @@ fn a_fully_clawed_back_side_can_be_exited_but_not_traded_or_topped_up() {
 
     let bob = w.wallet(1_000, 1_000);
     assert_eq!(
-        w.pool.try_swap(&bob, &bob, &w.usd.address, &100, &0),
+        w.pool.try_swap(&bob, &bob, &w.usd.address, &100, &0, &0u64),
         Err(Ok(PoolError::InsufficientLiquidity))
     );
     assert_eq!(
-        w.pool.try_swap(&bob, &bob, &w.rwa.address, &100, &0),
+        w.pool.try_swap(&bob, &bob, &w.rwa.address, &100, &0, &0u64),
         Err(Ok(PoolError::InsufficientLiquidity))
     );
     assert_eq!(
@@ -108,17 +108,17 @@ fn a_pool_the_issuer_deauthorized_freezes_without_losing_state() {
     w.deauthorize(&w.pool.address);
     assert!(w
         .pool
-        .try_swap(&bob, &bob, &w.usd.address, &100, &0)
+        .try_swap(&bob, &bob, &w.usd.address, &100, &0, &0u64)
         .is_err());
     assert!(w
         .pool
-        .try_swap(&bob, &bob, &w.rwa.address, &100, &0)
+        .try_swap(&bob, &bob, &w.rwa.address, &100, &0, &0u64)
         .is_err());
     assert_eq!(w.usd.balance(&bob), 1_000);
     assert_eq!(w.rwa.balance(&bob), 1_000);
 
     w.reauthorize(&w.pool.address);
-    let out = w.pool.swap(&bob, &bob, &w.rwa.address, &100, &0);
+    let out = w.pool.swap(&bob, &bob, &w.rwa.address, &100, &0, &0u64);
     assert!(out > 0);
 }
 

@@ -442,7 +442,7 @@ fn swap_a_for_b_pays_out_and_keeps_the_fee_in_the_pool() {
     let c = setup();
     c.seed(10_000, 10_000);
     let trader = c.funded(1_000, 0);
-    let out = c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0);
+    let out = c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0, &0u64);
     assert_eq!(out, 906);
     assert_eq!(c.a.balance(&trader), 0);
     assert_eq!(c.b.balance(&trader), 906);
@@ -455,7 +455,7 @@ fn swap_b_for_a_and_pay_a_different_recipient() {
     c.seed(10_000, 10_000);
     let trader = c.funded(0, 1_000);
     let friend = Address::generate(&c.env);
-    let out = c.pool.swap(&trader, &friend, &c.b.address, &1_000, &0);
+    let out = c.pool.swap(&trader, &friend, &c.b.address, &1_000, &0, &0u64);
     assert_eq!(out, 906);
     assert_eq!(c.a.balance(&friend), 906);
     assert_eq!(c.b.balance(&trader), 0);
@@ -468,7 +468,7 @@ fn swap_respects_min_out() {
     let trader = c.funded(1_000, 0);
     let res = c
         .pool
-        .try_swap(&trader, &trader, &c.a.address, &1_000, &907);
+        .try_swap(&trader, &trader, &c.a.address, &1_000, &907, &0u64);
     assert_eq!(res, Err(Ok(PoolError::SlippageExceeded)));
     assert_eq!(c.a.balance(&trader), 1_000);
 }
@@ -480,15 +480,15 @@ fn swap_rejects_foreign_token_and_bad_amounts() {
     let trader = c.funded(1_000, 1_000);
     let other = Address::generate(&c.env);
     assert_eq!(
-        c.pool.try_swap(&trader, &trader, &other, &100, &0),
+        c.pool.try_swap(&trader, &trader, &other, &100, &0, &0u64),
         Err(Ok(PoolError::UnknownToken))
     );
     assert_eq!(
-        c.pool.try_swap(&trader, &trader, &c.a.address, &0, &0),
+        c.pool.try_swap(&trader, &trader, &c.a.address, &0, &0, &0u64),
         Err(Ok(PoolError::InvalidAmount))
     );
     assert_eq!(
-        c.pool.try_swap(&trader, &trader, &c.a.address, &-5, &0),
+        c.pool.try_swap(&trader, &trader, &c.a.address, &-5, &0, &0u64),
         Err(Ok(PoolError::InvalidAmount))
     );
 }
@@ -497,7 +497,7 @@ fn swap_rejects_foreign_token_and_bad_amounts() {
 fn swap_on_an_empty_pool_fails() {
     let c = setup();
     let trader = c.funded(1_000, 0);
-    let res = c.pool.try_swap(&trader, &trader, &c.a.address, &100, &0);
+    let res = c.pool.try_swap(&trader, &trader, &c.a.address, &100, &0, &0u64);
     assert_eq!(res, Err(Ok(PoolError::InsufficientLiquidity)));
 }
 
@@ -511,14 +511,14 @@ fn hook_checks_both_the_sender_and_the_recipient() {
     c.hook.block(&outsider);
     assert!(c
         .pool
-        .try_swap(&trader, &outsider, &c.a.address, &100, &0)
+        .try_swap(&trader, &outsider, &c.a.address, &100, &0, &0u64)
         .is_err());
 
     let blocked_sender = c.funded(100, 0);
     c.hook.block(&blocked_sender);
     assert!(c
         .pool
-        .try_swap(&blocked_sender, &blocked_sender, &c.a.address, &100, &0)
+        .try_swap(&blocked_sender, &blocked_sender, &c.a.address, &100, &0, &0u64)
         .is_err());
     assert_eq!(c.a.balance(&blocked_sender), 100);
     assert_eq!(c.pool.reserves(), (10_000, 10_000));
@@ -531,9 +531,9 @@ fn hook_can_override_the_fee() {
     let trader = c.funded(2_000, 0);
     c.hook.set_fee(&0);
     // no fee: 1000 * 10000 / 11000 = 909
-    assert_eq!(c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0), 909);
+    assert_eq!(c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0, &0u64), 909);
     c.hook.set_fee(&1_001);
-    let res = c.pool.try_swap(&trader, &trader, &c.a.address, &1_000, &0);
+    let res = c.pool.try_swap(&trader, &trader, &c.a.address, &1_000, &0, &0u64);
     assert_eq!(res, Err(Ok(PoolError::InvalidFee)));
 }
 
@@ -542,7 +542,7 @@ fn hook_is_told_the_outcome_after_the_swap() {
     let c = setup();
     c.seed(10_000, 10_000);
     let trader = c.funded(1_000, 0);
-    c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0);
+    c.pool.swap(&trader, &trader, &c.a.address, &1_000, &0, &0u64);
     assert_eq!(c.hook.last_swap(), (906, 11_000, 9_094));
 }
 
@@ -558,7 +558,7 @@ fn repeated_swaps_never_shrink_the_product() {
         } else {
             &c.b.address
         };
-        c.pool.swap(&trader, &trader, token, &(1_000 + i * 137), &0);
+        c.pool.swap(&trader, &trader, token, &(1_000 + i * 137), &0, &0u64);
         let (ra, rb) = c.pool.reserves();
         assert!(ra * rb >= k);
         k = ra * rb;

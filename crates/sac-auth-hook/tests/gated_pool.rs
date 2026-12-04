@@ -44,7 +44,7 @@ fn cleared_wallet_can_provide_swap_and_exit() {
     assert_eq!(shares, 9_000);
 
     let bob = w.wallet(1_000, 0);
-    let out = w.pool.swap(&bob, &bob, &w.rwa.address, &1_000, &0);
+    let out = w.pool.swap(&bob, &bob, &w.rwa.address, &1_000, &0, &0u64);
     assert_eq!(out, 906);
 
     w.pool.remove_liquidity(&alice, &alice, &shares, &NONE);
@@ -144,7 +144,7 @@ fn swap_recipient_is_checked_as_well_as_the_sender() {
     );
     assert!(w
         .pool
-        .try_swap(&bob, &mallory, &w.usd.address, &1_000, &0)
+        .try_swap(&bob, &mallory, &w.usd.address, &1_000, &0, &0u64)
         .is_err());
     assert_eq!(w.usd.balance(&bob), 1_000);
 }
