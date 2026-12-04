@@ -1,14 +1,12 @@
+use permitswap_common::{INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO};
 use soroban_sdk::Env;
 
 use crate::types::{Config, DataKey, PoolError};
 
-// instance storage lives and dies with the contract, extend it on every call
-const DAY: u32 = 17_280;
-const BUMP_THRESHOLD: u32 = 30 * DAY;
-const BUMP_TO: u32 = 60 * DAY;
-
 pub fn bump(env: &Env) {
-    env.storage().instance().extend_ttl(BUMP_THRESHOLD, BUMP_TO);
+    env.storage()
+        .instance()
+        .extend_ttl(INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO);
 }
 
 pub fn has_config(env: &Env) -> bool {

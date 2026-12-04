@@ -1,13 +1,11 @@
 #![no_std]
 
+use permitswap_common::{INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO};
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, xdr::ToXdr,
     Address, Bytes, BytesN, ContractExecutable, Env, String, Vec,
 };
 
-const DAY: u32 = 17_280;
-const BUMP_THRESHOLD: u32 = 30 * DAY;
-const BUMP_TO: u32 = 60 * DAY;
 const LP_DECIMALS: u32 = 7;
 
 // only the calls the factory makes, so neither contract is linked into this one
@@ -103,7 +101,7 @@ fn wasm(env: &Env) -> Result<Wasm, FactoryError> {
 }
 
 fn bump(env: &Env) {
-    env.storage().instance().extend_ttl(BUMP_THRESHOLD, BUMP_TO);
+    env.storage().instance().extend_ttl(INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO);
 }
 
 fn count(env: &Env) -> u32 {
@@ -181,10 +179,10 @@ impl Factory {
         env.storage().instance().set(&DataKey::Count, &(n + 1));
         env.storage()
             .persistent()
-            .extend_ttl(&DataKey::ByKey(key), BUMP_THRESHOLD, BUMP_TO);
+            .extend_ttl(&DataKey::ByKey(key), INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO);
         env.storage()
             .persistent()
-            .extend_ttl(&DataKey::At(n), BUMP_THRESHOLD, BUMP_TO);
+            .extend_ttl(&DataKey::At(n), INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO);
 
         PoolCreated {
             token_a: a,
