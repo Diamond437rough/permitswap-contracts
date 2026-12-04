@@ -1,9 +1,9 @@
 use permitswap_hook_interface::HookError;
 use soroban_sdk::{
     contract, contractimpl, symbol_short,
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, Ledger, MuxedAddress as _},
     token::TokenClient,
-    Address, Env, String,
+    Address, Env, MuxedAddress, String,
 };
 
 use crate::{LpToken, LpTokenClient};
@@ -185,4 +185,24 @@ fn works_through_the_standard_token_client() {
     let std = TokenClient::new(&c.env, &c.lp.address);
     std.transfer(&alice, &bob, &50);
     assert_eq!(std.balance(&bob), 50);
+}
+
+#[test]
+fn transfer_to_muxed_address_lands_on_base_address() {
+    // SEP-41 specifies that the `to` parameter of `transfer` accepts a
+    // MuxedAddress, but balance lookup uses the base Address only. The muxed
+    // id is intentionally dropped: balances are keyed by canonical address,
+    // not by muxed sub-account.
+    let c = setup();
+    let alice = Address::generate(&c.env);
+    c.lp.pool_mint(&alice, &300);
+
+    // Generate a muxed address. The muxed id is embedded in the address itself;
+    // balance() only accepts a base Address, so we resolve via .address().
+    let bob_muxed = MuxedAddress::generate(&c.env);
+    c.lp.transfer(&alice, &bob_muxed, &100);
+
+    // The balance appears on the canonical base address, not a separate sub-account.
+    assert_eq!(c.lp.balance(&bob_muxed.address()), 100);
+    assert_eq!(c.lp.balance(&alice), 200);
 }
